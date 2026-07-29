@@ -685,6 +685,10 @@ canvas {
   margin-top: 30px;
 }
 
+.surface-points-section {
+  margin-bottom: 8px;
+}
+
 .section-heading {
   margin: 0 4px 12px;
 }

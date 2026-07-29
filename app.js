@@ -40,6 +40,7 @@
     surveyCanvas: $("#surveyCanvas"),
     mapEmpty: $("#mapEmpty"),
     pointList: $("#pointList"),
+    surfacePointList: $("#surfacePointList"),
     surfaceCanvas: $("#surfaceCanvas"),
     surfaceEmpty: $("#surfaceEmpty"),
     dragHint: $("#dragHint"),
@@ -341,11 +342,16 @@
   }
 
   function renderPointList() {
+    const markup = pointListMarkup();
+    elements.pointList.innerHTML = markup;
+    elements.surfacePointList.innerHTML = markup;
+  }
+
+  function pointListMarkup() {
     if (!project.points.length) {
-      elements.pointList.innerHTML = '<div class="table-empty">No measurements yet.</div>';
-      return;
+      return '<div class="table-empty">No measurements yet.</div>';
     }
-    elements.pointList.innerHTML = project.points
+    return project.points
       .map((point) => {
         const elevation = elevationFor(point);
         const levelClass = elevation > 0.5 ? "level-high" : elevation < -0.5 ? "level-low" : "level-even";
@@ -975,18 +981,24 @@
   function drawSurfaceLabels(context, points, projector, min, max) {
     points.forEach((point) => {
       const screen = projector(point);
+      const elevation = elevationFor(point);
       context.beginPath();
       context.arc(screen.x, screen.y, 4.5, 0, Math.PI * 2);
-      context.fillStyle = elevationColour(elevationFor(point), min, max);
+      context.fillStyle = elevationColour(elevation, min, max);
       context.fill();
       context.lineWidth = 1.5;
       context.strokeStyle = "white";
       context.stroke();
-      context.font = "800 9px system-ui, sans-serif";
+
+      const label = `P${point.number} · ${formatSigned(elevation)} mm`;
+      context.font = "800 10px system-ui, sans-serif";
       context.textAlign = "center";
-      context.textBaseline = "bottom";
+      context.textBaseline = "middle";
+      const labelWidth = context.measureText(label).width + 12;
+      context.fillStyle = "rgba(23, 33, 27, 0.84)";
+      context.fillRect(screen.x - labelWidth / 2, screen.y - 25, labelWidth, 17);
       context.fillStyle = "white";
-      context.fillText(`P${point.number}`, screen.x, screen.y - 7);
+      context.fillText(label, screen.x, screen.y - 16.5);
     });
   }
 
@@ -1120,9 +1132,11 @@
     });
     elements.surveyCanvas.addEventListener("click", selectPointFromCanvas);
     elements.fitMapButton.addEventListener("click", drawSurvey);
-    elements.pointList.addEventListener("click", (event) => {
-      const row = event.target.closest("[data-point-id]");
-      if (row) openEditPoint(row.dataset.pointId);
+    [elements.pointList, elements.surfacePointList].forEach((list) => {
+      list.addEventListener("click", (event) => {
+        const row = event.target.closest("[data-point-id]");
+        if (row) openEditPoint(row.dataset.pointId);
+      });
     });
 
     elements.viewButtons.forEach((button) => {
