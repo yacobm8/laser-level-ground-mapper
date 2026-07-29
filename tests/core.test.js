@@ -12,6 +12,8 @@ assert.throws(() => math.nextCoordinate({ x: 0, y: 0 }, "up", 0), /greater than 
 
 assert.equal(math.groundElevation(1325, 1300), 25);
 assert.equal(math.groundElevation(1325, 1375), -50);
+assert.equal(math.displayElevationMetres(150, 1), 0.15);
+assert.equal(math.displayElevationMetres(-100, 4), -0.4);
 
 const lShape = [
   { x: 0, y: 0 },
@@ -43,6 +45,11 @@ assert.deepEqual(math.adjustmentForPoint(measured[1], measured, level), {
 
 const slope = { type: "slope", height: 0, referenceId: "p1", direction: "right", rate: 10 };
 assert.equal(math.targetElevation(measured[1], slope, measured[0]), -20);
+
+// Deleting/rebasing the first point should be able to preserve an absolute target.
+// P2 is 20 mm above P1, so a target at P1 datum becomes -20 mm relative to P2.
+const newDatumShift = math.groundElevation(measured[0].reading, measured[1].reading);
+assert.equal(level.height - newDatumShift, -10);
 
 assert.equal(
   math.validateProject({

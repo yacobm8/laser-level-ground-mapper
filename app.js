@@ -499,14 +499,8 @@
     elements.editDialogTitle.textContent = pointName(point);
     elements.editPointLabel.value = point.label;
     elements.editPointReading.value = point.reading;
-    const isProtectedBoundary = project.boundaryClosed && project.boundary.includes(point.id);
-    const isFirst = project.points[0]?.id === point.id;
-    elements.deletePointButton.disabled = isProtectedBoundary || isFirst;
-    elements.deletePointButton.title = isProtectedBoundary
-      ? "Closed perimeter corners cannot be deleted"
-      : isFirst
-        ? "The datum point cannot be deleted"
-        : "";
+    elements.deletePointButton.disabled = false;
+    elements.deletePointButton.title = "";
     if (typeof elements.editDialog.showModal === "function") elements.editDialog.showModal();
     renderAll();
   }
@@ -529,14 +523,60 @@
 
   function deleteEditedPoint() {
     const point = pointById(elements.editDialog.dataset.pointId);
-    if (!point || elements.deletePointButton.disabled) return;
-    if (!window.confirm(`Delete ${pointName(point)}? This cannot be undone.`)) return;
+    if (!point) return;
+
+    const isFirst = project.points[0]?.id === point.id;
+    const isBoundary = project.boundary.includes(point.id);
+    const effects = [];
+    if (isFirst && project.points.length > 1) effects.push("the next point will become the new height datum");
+    if (isBoundary) effects.push("the perimeter will be redrawn without this corner");
+    const effectText = effects.length ? `\n\nThis means ${effects.join(" and ")}.` : "";
+    if (!window.confirm(`Delete ${pointName(point)}?${effectText}`)) return;
+
+    const oldPoints = [...project.points];
+    const oldFirst = oldPoints[0] || null;
+    const oldTarget = { ...project.target };
+    const oldReference = oldPoints.find((candidate) => candidate.id === oldTarget.referenceId) || oldFirst;
+
     project.points = project.points.filter((candidate) => candidate.id !== point.id);
     project.boundary = project.boundary.filter((id) => id !== point.id);
+
+    if (!project.points.length) {
+      project.boundaryClosed = false;
+      project.target = {
+        type: "level",
+        referenceId: null,
+        height: 0,
+        direction: "right",
+        rate: 10,
+      };
+    } else {
+      const newFirst = project.points[0];
+      const datumShift = oldFirst ? math.groundElevation(oldFirst.reading, newFirst.reading) : 0;
+      const referenceStillExists = project.points.some((candidate) => candidate.id === oldTarget.referenceId);
+
+      if (referenceStillExists) {
+        project.target.referenceId = oldTarget.referenceId;
+        project.target.height = oldTarget.height - datumShift;
+      } else {
+        project.target.referenceId = newFirst.id;
+        const targetAtNewReference = oldReference
+          ? math.targetElevation(newFirst, oldTarget, oldReference)
+          : oldTarget.height;
+        project.target.height = targetAtNewReference - datumShift;
+      }
+
+      if (project.boundary.length < 3) project.boundaryClosed = false;
+    }
+
     selectedPointId = project.points.at(-1)?.id || null;
     commit();
     elements.editDialog.close();
-    showToast("Point deleted.");
+    showToast(
+      isFirst && project.points.length
+        ? `Point deleted · P${project.points[0].number} is now the height datum.`
+        : "Point deleted.",
+    );
   }
 
   function updateTarget() {
@@ -793,13 +833,13 @@
     const centerX = (measuredBounds.minX + measuredBounds.maxX) / 2;
     const centerY = (measuredBounds.minY + measuredBounds.maxY) / 2;
     const exaggeration = Number(elements.exaggeration.value);
-    const metreSpan = Math.max(measuredBounds.width, measuredBounds.height, 1);
-    const zScale = exaggeration * Math.max(metreSpan / Math.max(max - min, 40), 0.005);
 
     function rawProject(vertex) {
       const dx = vertex.x - centerX;
       const dy = vertex.y - centerY;
-      const dz = vertex.z * zScale;
+      // Horizontal coordinates are metres while receiver-derived elevations are
+      // millimetres. At 1×, preserve their true physical relationship.
+      const dz = math.displayElevationMetres(vertex.z, exaggeration);
       const rotatedX = dx * Math.cos(surfaceYaw) - dy * Math.sin(surfaceYaw);
       const rotatedY = dx * Math.sin(surfaceYaw) + dy * Math.cos(surfaceYaw);
       return {

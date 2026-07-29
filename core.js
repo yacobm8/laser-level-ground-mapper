@@ -36,6 +36,10 @@
     return finiteNumber(referenceReading) - finiteNumber(reading);
   }
 
+  function displayElevationMetres(elevationMillimetres, exaggeration = 1) {
+    return (finiteNumber(elevationMillimetres) / 1000) * Math.max(1, finiteNumber(exaggeration, 1));
+  }
+
   function bounds(points) {
     if (!points.length) return { minX: -1, maxX: 1, minY: -1, maxY: 1, width: 2, height: 2 };
     const xs = points.map((point) => finiteNumber(point.x));
@@ -141,6 +145,7 @@
     DIRECTIONS,
     adjustmentForPoint,
     bounds,
+    displayElevationMetres,
     finiteNumber,
     groundElevation,
     interpolateIDW,
