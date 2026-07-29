@@ -1,0 +1,9 @@
+{
+  "name": "laser-level-ground-mapper",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A dependency-free, mobile-first garden level survey tool.",
+  "scripts": {
+    "test": "node tests/core.test.js"
+  }
+}

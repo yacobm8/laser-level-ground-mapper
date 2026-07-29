@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#18231d" />
+    <meta
+      name="description"
+      content="Map garden levels with a rotating laser, visualise the surface, and calculate cut and fill."
+    />
+    <title>GroundMap — Laser level survey</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="GroundMap home">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>GroundMap</span>
+      </a>
+      <button class="icon-button" id="dataButton" type="button" aria-label="Open save and backup options">
+        <span aria-hidden="true">•••</span>
+      </button>
+    </header>
+
+    <main class="app-shell">
+      <section class="project-strip" aria-labelledby="projectNameLabel">
+        <div>
+          <label class="eyebrow" id="projectNameLabel" for="projectName">Current survey</label>
+          <input class="project-name" id="projectName" maxlength="60" value="My garden" />
+        </div>
+        <div class="save-state" id="saveState" role="status">
+          <span class="save-dot"></span>
+          Saved on this phone
+        </div>
+        <div class="project-stats" aria-label="Survey progress">
+          <span><strong id="pointCount">0</strong> points</span>
+          <span><strong id="boundaryStatus">Open</strong> perimeter</span>
+          <span><strong id="levelRange">—</strong> range</span>
+        </div>
+      </section>
+
+      <nav class="tabs" aria-label="Main sections">
+        <button class="tab is-active" data-tab="survey" type="button">Survey</button>
+        <button class="tab" data-tab="surface" type="button">Surface</button>
+        <button class="tab" data-tab="adjust" type="button">Cut &amp; fill</button>
+      </nav>
+
+      <section class="tab-panel is-active" id="surveyPanel">
+        <div class="survey-grid">
+          <div class="capture-column">
+            <article class="card capture-card">
+              <div class="card-heading">
+                <div>
+                  <p class="eyebrow" id="captureStep">Step 1 · Start</p>
+                  <h1 id="captureTitle">Set your first corner</h1>
+                </div>
+                <span class="mode-badge" id="captureMode">Perimeter</span>
+              </div>
+
+              <p class="helper" id="captureHelp">
+                Put the staff on the ground at your starting corner and enter the ground-to-laser reading.
+              </p>
+
+              <div class="anchor-row is-hidden" id="anchorRow">
+                <div>
+                  <span class="field-label">Measuring from</span>
+                  <strong id="anchorName">P1</strong>
+                  <span class="coordinate" id="anchorCoordinate">0.00, 0.00 m</span>
+                </div>
+                <button class="text-button" id="chooseAnchorButton" type="button">Choose on map</button>
+              </div>
+
+              <form id="pointForm">
+                <label class="field">
+                  <span class="field-label">Point name <small>optional</small></span>
+                  <input id="pointLabel" maxlength="30" placeholder="e.g. Patio corner" autocomplete="off" />
+                </label>
+
+                <fieldset class="direction-field is-hidden" id="directionField">
+                  <legend class="field-label">Direction from previous point</legend>
+                  <div class="direction-pad">
+                    <button type="button" class="direction-button direction-up" data-direction="up" aria-label="Up">
+                      <span aria-hidden="true">↑</span><small>Up</small>
+                    </button>
+                    <button type="button" class="direction-button direction-left" data-direction="left" aria-label="Left">
+                      <span aria-hidden="true">←</span><small>Left</small>
+                    </button>
+                    <div class="direction-origin" aria-hidden="true">FROM</div>
+                    <button type="button" class="direction-button direction-right" data-direction="right" aria-label="Right">
+                      <span aria-hidden="true">→</span><small>Right</small>
+                    </button>
+                    <button type="button" class="direction-button direction-down" data-direction="down" aria-label="Down">
+                      <span aria-hidden="true">↓</span><small>Down</small>
+                    </button>
+                  </div>
+                </fieldset>
+
+                <div class="input-pair">
+                  <label class="field is-hidden" id="distanceField">
+                    <span class="field-label">Distance</span>
+                    <span class="input-with-unit">
+                      <input id="pointDistance" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="2.50" />
+                      <span>metres</span>
+                    </span>
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Ground to laser</span>
+                    <span class="input-with-unit">
+                      <input id="pointReading" type="number" inputmode="decimal" min="0" step="1" placeholder="1325" required />
+                      <span>mm</span>
+                    </span>
+                  </label>
+                </div>
+
+                <div class="next-position is-hidden" id="nextPosition">
+                  New position <strong id="nextCoordinate">0.00, 0.00 m</strong>
+                </div>
+
+                <button class="primary-button" id="addPointButton" type="submit">Save first point</button>
+              </form>
+
+              <div class="capture-actions is-hidden" id="boundaryActions">
+                <button class="secondary-button" id="undoPointButton" type="button">Undo last</button>
+                <button class="secondary-button accent-button" id="closeBoundaryButton" type="button">
+                  Close perimeter
+                </button>
+              </div>
+            </article>
+
+            <article class="card tip-card">
+              <span class="tip-icon" aria-hidden="true">i</span>
+              <p id="fieldTip">
+                Keep the laser in exactly the same position and height for the whole survey. A smaller receiver reading means higher ground.
+              </p>
+            </article>
+          </div>
+
+          <article class="card map-card">
+            <div class="card-heading compact">
+              <div>
+                <p class="eyebrow">Plan view</p>
+                <h2>Your measured shape</h2>
+              </div>
+              <button class="text-button is-hidden" id="fitMapButton" type="button">Fit map</button>
+            </div>
+            <div class="canvas-wrap map-wrap">
+              <canvas id="surveyCanvas" aria-label="Plan of survey points"></canvas>
+              <div class="empty-canvas" id="mapEmpty">
+                <div class="empty-crosshair" aria-hidden="true">+</div>
+                <strong>Your first point starts the map</strong>
+                <span>Call it P1 or give it a useful name.</span>
+              </div>
+            </div>
+            <div class="map-legend">
+              <span><i class="legend-dot selected-dot"></i>Selected</span>
+              <span><i class="legend-dot high-dot"></i>Higher</span>
+              <span><i class="legend-dot low-dot"></i>Lower</span>
+              <span>Tap a point to select it</span>
+            </div>
+          </article>
+        </div>
+
+        <section class="points-section">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Field log</p>
+              <h2>Measured points</h2>
+            </div>
+          </div>
+          <div class="point-list" id="pointList"></div>
+        </section>
+      </section>
+
+      <section class="tab-panel" id="surfacePanel">
+        <article class="card surface-card">
+          <div class="surface-toolbar">
+            <div>
+              <p class="eyebrow">Interpolated from your readings</p>
+              <h1>Ground surface</h1>
+            </div>
+            <div class="segmented" aria-label="Surface view">
+              <button class="is-active" data-view="3d" type="button">3D</button>
+              <button data-view="plan" type="button">Heatmap</button>
+            </div>
+          </div>
+
+          <div class="surface-stats">
+            <div><span>Highest</span><strong id="highestLevel">—</strong></div>
+            <div><span>Lowest</span><strong id="lowestLevel">—</strong></div>
+            <div><span>Difference</span><strong id="surfaceRange">—</strong></div>
+          </div>
+
+          <div class="surface-canvas-wrap">
+            <canvas id="surfaceCanvas" aria-label="Three-dimensional ground surface"></canvas>
+            <div class="surface-empty" id="surfaceEmpty">
+              <strong>Finish the perimeter to build the surface</strong>
+              <span>Add at least three corners, then tap “Close perimeter”.</span>
+              <button class="secondary-button" data-go-survey type="button">Return to survey</button>
+            </div>
+            <div class="drag-hint" id="dragHint">Drag to rotate</div>
+          </div>
+
+          <div class="colour-scale" aria-label="Elevation colour scale">
+            <span>Lower</span><i></i><span>Higher</span>
+          </div>
+
+          <label class="range-control">
+            <span>
+              <strong>Height emphasis</strong>
+              <small>Exaggerates small changes so they are easier to see</small>
+            </span>
+            <input id="exaggeration" type="range" min="1" max="8" step="0.5" value="4" />
+            <output id="exaggerationOutput">4×</output>
+          </label>
+
+          <p class="surface-note">
+            The surface between measured points is an estimate. Take more readings inside the perimeter for a more reliable picture.
+          </p>
+        </article>
+      </section>
+
+      <section class="tab-panel" id="adjustPanel">
+        <div class="adjust-grid">
+          <article class="card target-card">
+            <p class="eyebrow">Finished ground</p>
+            <h1>Set your target</h1>
+            <p class="helper">Choose a flat finish or add a fall for drainage.</p>
+
+            <div class="target-type">
+              <label>
+                <input type="radio" name="targetType" value="level" checked />
+                <span><strong>Level</strong><small>Same height everywhere</small></span>
+              </label>
+              <label>
+                <input type="radio" name="targetType" value="slope" />
+                <span><strong>Slope</strong><small>A controlled drainage fall</small></span>
+              </label>
+            </div>
+
+            <label class="field">
+              <span class="field-label">Reference point</span>
+              <select id="targetReference"></select>
+            </label>
+
+            <label class="field">
+              <span class="field-label">Target height at reference</span>
+              <span class="input-with-unit">
+                <input id="targetHeight" type="number" inputmode="decimal" step="1" value="0" />
+                <span>mm vs P1</span>
+              </span>
+              <small class="field-help">0 mm keeps the finished height level with the ground at P1.</small>
+            </label>
+
+            <div class="slope-options is-hidden" id="slopeOptions">
+              <label class="field">
+                <span class="field-label">Ground falls towards</span>
+                <select id="slopeDirection">
+                  <option value="up">Up ↑</option>
+                  <option value="right">Right →</option>
+                  <option value="down">Down ↓</option>
+                  <option value="left">Left ←</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">Fall</span>
+                <span class="input-with-unit">
+                  <input id="slopeRate" type="number" inputmode="decimal" min="0" step="1" value="10" />
+                  <span>mm per m</span>
+                </span>
+                <small class="field-help">10 mm per metre is a 1% fall.</small>
+              </label>
+            </div>
+          </article>
+
+          <article class="card totals-card">
+            <p class="eyebrow">Work summary</p>
+            <h2>What needs changing</h2>
+            <div class="work-totals">
+              <div class="fill-total">
+                <span>Raise / fill</span>
+                <strong id="fillCount">0</strong>
+                <small>points</small>
+              </div>
+              <div class="cut-total">
+                <span>Lower / cut</span>
+                <strong id="cutCount">0</strong>
+                <small>points</small>
+              </div>
+              <div class="ok-total">
+                <span>On target</span>
+                <strong id="okCount">0</strong>
+                <small>within ±2 mm</small>
+              </div>
+            </div>
+            <div class="receiver-callout">
+              <span class="tip-icon" aria-hidden="true">i</span>
+              <p>
+                “Target receiver” is the ground-to-laser reading you want after moving soil. It lets you check the finished level with the same laser setup.
+              </p>
+            </div>
+          </article>
+        </div>
+
+        <article class="card table-card">
+          <div class="card-heading compact">
+            <div>
+              <p class="eyebrow">Setting-out sheet</p>
+              <h2>Point-by-point guide</h2>
+            </div>
+            <button class="secondary-button small-button" id="exportAdjustmentsButton" type="button">Download CSV</button>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Point</th>
+                  <th>Existing</th>
+                  <th>Target</th>
+                  <th>Action</th>
+                  <th>Target receiver</th>
+                </tr>
+              </thead>
+              <tbody id="adjustmentTable"></tbody>
+            </table>
+          </div>
+          <div class="table-empty" id="adjustmentEmpty">Add your first reading to see level guidance.</div>
+        </article>
+      </section>
+    </main>
+
+    <dialog id="dataDialog">
+      <div class="dialog-header">
+        <div>
+          <p class="eyebrow">Project data</p>
+          <h2>Save, move or restore</h2>
+        </div>
+        <button class="icon-button close-dialog" type="button" aria-label="Close">×</button>
+      </div>
+      <div class="autosave-callout">
+        <span class="save-dot"></span>
+        <div>
+          <strong>Automatically saved on this device</strong>
+          <p>Download a backup before clearing Chrome data or moving to another phone.</p>
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button class="primary-button" id="exportJsonButton" type="button">Download project backup</button>
+        <label class="secondary-button file-button">
+          Upload project backup
+          <input id="importJsonInput" type="file" accept=".json,application/json" />
+        </label>
+        <button class="secondary-button" id="exportCsvButton" type="button">Download measurements CSV</button>
+      </div>
+      <hr />
+      <button class="danger-button" id="newProjectButton" type="button">Start a new project</button>
+    </dialog>
+
+    <dialog id="editDialog">
+      <div class="dialog-header">
+        <div>
+          <p class="eyebrow">Selected measurement</p>
+          <h2 id="editDialogTitle">Edit point</h2>
+        </div>
+        <button class="icon-button close-edit-dialog" type="button" aria-label="Close">×</button>
+      </div>
+      <form id="editPointForm">
+        <label class="field">
+          <span class="field-label">Point name</span>
+          <input id="editPointLabel" maxlength="30" />
+        </label>
+        <label class="field">
+          <span class="field-label">Ground to laser</span>
+          <span class="input-with-unit">
+            <input id="editPointReading" type="number" inputmode="decimal" min="0" step="1" required />
+            <span>mm</span>
+          </span>
+        </label>
+        <div class="dialog-actions">
+          <button class="primary-button" type="submit">Save changes</button>
+          <button class="danger-button" id="deletePointButton" type="button">Delete point</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script src="core.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

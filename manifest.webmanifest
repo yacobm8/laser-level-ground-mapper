@@ -1,0 +1,11 @@
+{
+  "name": "GroundMap — Laser Level Survey",
+  "short_name": "GroundMap",
+  "description": "Map garden levels with a rotating laser and calculate cut and fill.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f2f0e8",
+  "theme_color": "#18231d",
+  "orientation": "any",
+  "categories": ["utilities", "productivity"]
+}
