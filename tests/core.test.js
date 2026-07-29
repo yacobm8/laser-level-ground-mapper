@@ -15,6 +15,20 @@ assert.equal(math.groundElevation(1325, 1375), -50);
 assert.equal(math.displayElevationMetres(150, 1), 0.15);
 assert.equal(math.displayElevationMetres(-100, 4), -0.4);
 
+const originalBoundary = ["p1", "p2", "p3", "p4"];
+const middleRepair = math.createBoundaryRepair(originalBoundary, "p2");
+assert.deepEqual(middleRepair, { insertIndex: 1, previousId: "p1", nextId: "p3" });
+assert.deepEqual(
+  math.insertBoundaryReplacement(["p1", "p3", "p4"], middleRepair, "replacement"),
+  ["p1", "replacement", "p3", "p4"],
+);
+const firstRepair = math.createBoundaryRepair(originalBoundary, "p1");
+assert.deepEqual(firstRepair, { insertIndex: 0, previousId: "p4", nextId: "p2" });
+assert.deepEqual(
+  math.insertBoundaryReplacement(["p2", "p3", "p4"], firstRepair, "replacement"),
+  ["replacement", "p2", "p3", "p4"],
+);
+
 const lShape = [
   { x: 0, y: 0 },
   { x: 4, y: 0 },

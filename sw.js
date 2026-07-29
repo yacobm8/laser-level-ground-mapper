@@ -1,4 +1,4 @@
-const CACHE_NAME = "groundmap-v2";
+const CACHE_NAME = "groundmap-v3";
 const APP_SHELL = ["./", "./index.html", "./styles.css", "./core.js", "./app.js", "./manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {

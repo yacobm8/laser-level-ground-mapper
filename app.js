@@ -99,6 +99,7 @@
       points: [],
       boundary: [],
       boundaryClosed: false,
+      boundaryRepair: null,
       target: {
         type: "level",
         referenceId: null,
@@ -130,6 +131,18 @@
       boundaryClosed: Boolean(data.boundaryClosed),
       target: { ...fresh.target, ...(data.target || {}) },
     };
+    const repair = data.boundaryRepair;
+    normalised.boundaryRepair =
+      repair &&
+      normalised.boundary.includes(repair.previousId) &&
+      normalised.boundary.includes(repair.nextId)
+        ? {
+            insertIndex: Number(repair.insertIndex) || 0,
+            previousId: String(repair.previousId),
+            nextId: String(repair.nextId),
+          }
+        : null;
+    if (normalised.boundaryRepair) normalised.boundaryClosed = false;
     normalised.nextPointNumber = Math.max(
       Number(data.nextPointNumber) || 1,
       ...normalised.points.map((point) => point.number + 1),
@@ -194,6 +207,9 @@
 
   function activeAnchor() {
     if (!project.points.length) return null;
+    if (project.boundaryRepair) {
+      return pointById(project.boundaryRepair.previousId) || pointById(project.boundary.at(-1));
+    }
     if (!project.boundaryClosed) {
       return pointById(project.boundary.at(-1)) || project.points.at(-1);
     }
@@ -242,7 +258,11 @@
   function renderHeader() {
     if (document.activeElement !== elements.projectName) elements.projectName.value = project.name;
     elements.pointCount.textContent = project.points.length;
-    elements.boundaryStatus.textContent = project.boundaryClosed ? "Closed" : "Open";
+    elements.boundaryStatus.textContent = project.boundaryRepair
+      ? "Repairing"
+      : project.boundaryClosed
+        ? "Closed"
+        : "Open";
     if (project.points.length > 1) {
       const elevations = project.points.map(elevationFor);
       const range = Math.max(...elevations) - Math.min(...elevations);
@@ -255,6 +275,7 @@
   function renderCapture() {
     const hasPoints = project.points.length > 0;
     const tracing = hasPoints && !project.boundaryClosed;
+    const repairing = Boolean(project.boundaryRepair);
     const anchor = activeAnchor();
 
     elements.anchorRow.classList.toggle("is-hidden", !hasPoints);
@@ -263,7 +284,7 @@
     elements.nextPosition.classList.toggle("is-hidden", !hasPoints);
     elements.fitMapButton.classList.toggle("is-hidden", !hasPoints);
     elements.mapEmpty.classList.toggle("is-hidden", hasPoints);
-    elements.boundaryActions.classList.toggle("is-hidden", !tracing);
+    elements.boundaryActions.classList.toggle("is-hidden", !tracing || repairing);
     elements.closeBoundaryButton.disabled = project.boundary.length < 3;
     elements.closeBoundaryButton.title =
       project.boundary.length < 3 ? "Add at least three corners first" : "Join the last corner back to the first";
@@ -277,6 +298,14 @@
       elements.captureHelp.textContent =
         "Put the staff on the ground at your starting corner and enter the ground-to-laser reading.";
       elements.addPointButton.textContent = "Save first point";
+    } else if (repairing) {
+      const nextCorner = pointById(project.boundaryRepair.nextId);
+      elements.captureStep.textContent = "Perimeter repair";
+      elements.captureTitle.textContent = "Replace the deleted corner";
+      elements.captureMode.textContent = "Repair";
+      elements.captureHelp.textContent =
+        `Measure from the previous corner shown below. The replacement will be inserted before ${nextCorner ? pointName(nextCorner) : "the next corner"} and the perimeter will close again automatically.`;
+      elements.addPointButton.textContent = "Save replacement corner";
     } else if (tracing) {
       elements.captureStep.textContent = `Step 2 · Corner ${project.boundary.length + 1}`;
       elements.captureTitle.textContent = "Trace the outside edge";
@@ -435,6 +464,7 @@
       }
     }
 
+    const pendingRepair = project.boundaryRepair ? { ...project.boundaryRepair } : null;
     const point = {
       id: crypto.randomUUID ? crypto.randomUUID() : `p-${Date.now()}`,
       number: project.nextPointNumber++,
@@ -447,7 +477,13 @@
     };
 
     project.points.push(point);
-    if (!project.boundaryClosed) project.boundary.push(point.id);
+    if (pendingRepair) {
+      project.boundary = math.insertBoundaryReplacement(project.boundary, pendingRepair, point.id);
+      project.boundaryRepair = null;
+      project.boundaryClosed = project.boundary.length >= 3;
+    } else if (!project.boundaryClosed) {
+      project.boundary.push(point.id);
+    }
     if (!project.target.referenceId) project.target.referenceId = point.id;
     selectedPointId = point.id;
     elements.pointLabel.value = "";
@@ -456,7 +492,11 @@
     commit();
 
     const elevation = elevationFor(point);
-    showToast(`${pointName(point)} saved · ${elevationLabel(elevation)}`);
+    showToast(
+      pendingRepair
+        ? `${pointName(point)} saved · perimeter repaired and closed.`
+        : `${pointName(point)} saved · ${elevationLabel(elevation)}`,
+    );
     setTimeout(() => elements.pointReading.focus({ preventScroll: true }), 30);
   }
 
@@ -477,13 +517,14 @@
       return;
     }
     project.boundaryClosed = true;
+    project.boundaryRepair = null;
     selectedPointId = project.boundary[0];
     commit();
     showToast("Perimeter closed. Now add readings inside the garden.");
   }
 
   function undoBoundaryPoint() {
-    if (project.boundaryClosed || !project.boundary.length) return;
+    if (project.boundaryClosed || project.boundaryRepair || !project.boundary.length) return;
     const pointId = project.boundary.pop();
     project.points = project.points.filter((point) => point.id !== pointId);
     selectedPointId = project.boundary.at(-1) || null;
@@ -527,9 +568,17 @@
 
     const isFirst = project.points[0]?.id === point.id;
     const isBoundary = project.boundary.includes(point.id);
+    const wasClosed = project.boundaryClosed;
+    const repair =
+      isBoundary && wasClosed
+        ? math.createBoundaryRepair(project.boundary, point.id)
+        : isBoundary
+          ? null
+          : project.boundaryRepair;
     const effects = [];
     if (isFirst && project.points.length > 1) effects.push("the next point will become the new height datum");
-    if (isBoundary) effects.push("the perimeter will be redrawn without this corner");
+    if (isBoundary && wasClosed) effects.push("the perimeter will open so you can measure a replacement corner");
+    else if (isBoundary) effects.push("the open perimeter will be redrawn without this corner");
     const effectText = effects.length ? `\n\nThis means ${effects.join(" and ")}.` : "";
     if (!window.confirm(`Delete ${pointName(point)}?${effectText}`)) return;
 
@@ -540,9 +589,12 @@
 
     project.points = project.points.filter((candidate) => candidate.id !== point.id);
     project.boundary = project.boundary.filter((id) => id !== point.id);
+    project.boundaryRepair = repair;
+    if (repair) project.boundaryClosed = false;
 
     if (!project.points.length) {
       project.boundaryClosed = false;
+      project.boundaryRepair = null;
       project.target = {
         type: "level",
         referenceId: null,
@@ -566,17 +618,21 @@
         project.target.height = targetAtNewReference - datumShift;
       }
 
-      if (project.boundary.length < 3) project.boundaryClosed = false;
+      if (project.boundary.length < 3 || project.boundaryRepair) project.boundaryClosed = false;
     }
 
-    selectedPointId = project.points.at(-1)?.id || null;
+    selectedPointId = project.boundaryRepair?.previousId || project.points.at(-1)?.id || null;
     commit();
     elements.editDialog.close();
-    showToast(
-      isFirst && project.points.length
-        ? `Point deleted · P${project.points[0].number} is now the height datum.`
-        : "Point deleted.",
-    );
+    if (project.boundaryRepair) {
+      showToast("Corner deleted · measure its replacement from the highlighted previous corner.");
+    } else {
+      showToast(
+        isFirst && project.points.length
+          ? `Point deleted · P${project.points[0].number} is now the height datum.`
+          : "Point deleted.",
+      );
+    }
   }
 
   function updateTarget() {
@@ -678,12 +734,26 @@
 
     if (polygon.length > 1) {
       context.beginPath();
-      polygon.forEach((point, index) => {
-        const screen = transform.worldToScreen(point);
-        if (index === 0) context.moveTo(screen.x, screen.y);
-        else context.lineTo(screen.x, screen.y);
-      });
-      if (project.boundaryClosed) context.closePath();
+      if (project.boundaryRepair) {
+        for (let index = 0; index < polygon.length; index += 1) {
+          const point = polygon[index];
+          const next = polygon[(index + 1) % polygon.length];
+          const isMissingEdge =
+            point.id === project.boundaryRepair.previousId && next.id === project.boundaryRepair.nextId;
+          if (isMissingEdge) continue;
+          const screen = transform.worldToScreen(point);
+          const nextScreen = transform.worldToScreen(next);
+          context.moveTo(screen.x, screen.y);
+          context.lineTo(nextScreen.x, nextScreen.y);
+        }
+      } else {
+        polygon.forEach((point, index) => {
+          const screen = transform.worldToScreen(point);
+          if (index === 0) context.moveTo(screen.x, screen.y);
+          else context.lineTo(screen.x, screen.y);
+        });
+        if (project.boundaryClosed) context.closePath();
+      }
       context.strokeStyle = "#17211b";
       context.lineWidth = 3;
       context.lineJoin = "round";

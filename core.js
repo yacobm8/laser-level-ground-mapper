@@ -32,6 +32,25 @@
     };
   }
 
+  function createBoundaryRepair(boundary, deletedId) {
+    if (!Array.isArray(boundary) || boundary.length < 3) return null;
+    const insertIndex = boundary.indexOf(deletedId);
+    if (insertIndex < 0) return null;
+    return {
+      insertIndex,
+      previousId: boundary[(insertIndex - 1 + boundary.length) % boundary.length],
+      nextId: boundary[(insertIndex + 1) % boundary.length],
+    };
+  }
+
+  function insertBoundaryReplacement(boundary, repair, newId) {
+    if (!repair || !Array.isArray(boundary)) return [...boundary, newId];
+    const updated = [...boundary];
+    const index = Math.max(0, Math.min(Number(repair.insertIndex) || 0, updated.length));
+    updated.splice(index, 0, newId);
+    return updated;
+  }
+
   function groundElevation(referenceReading, reading) {
     return finiteNumber(referenceReading) - finiteNumber(reading);
   }
@@ -145,10 +164,12 @@
     DIRECTIONS,
     adjustmentForPoint,
     bounds,
+    createBoundaryRepair,
     displayElevationMetres,
     finiteNumber,
     groundElevation,
     interpolateIDW,
+    insertBoundaryReplacement,
     nextCoordinate,
     pointInPolygon,
     pointOnSegment,
